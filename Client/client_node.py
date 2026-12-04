@@ -13,6 +13,7 @@ import sys
 import json
 import asyncio
 import argparse
+from urllib.parse import urlparse
 from typing import Optional, List, Dict, Any, Set
 from aiohttp import web, ClientSession, WSMsgType
 
@@ -27,9 +28,13 @@ from crdt_core import CRDTEngine  # noqa: E402
 
 
 class ClientNode:
-    def __init__(self, site_id: str, relay_url: str):
+    def __init__(self, site_id: str, relay_url: str, room_id: Optional[str] = None):
         self.site_id = site_id
         self.relay_url = relay_url
+        self.room_id: Optional[str] = room_id
+        parsed = urlparse(relay_url)
+        http_scheme = "https" if parsed.scheme == "wss" else "http"
+        self.relay_http_base = f"{http_scheme}://{parsed.netloc}"
         self.engine = CRDTEngine(site_id=site_id)
 
         # Trạng thái mạng & hàng đợi khi offline
@@ -65,6 +70,7 @@ class ClientNode:
         state_msg = {
             "type": "full_state",
             "site_id": self.site_id,
+            "room_id": self.room_id,
             "text": self.engine.get_text(),
             "atoms": self.engine.get_debug_state(),
             "online": self.relay_connected and not self.is_offline_mode,
@@ -77,6 +83,19 @@ class ClientNode:
             await ws.send_json(state_msg)
         else:
             await self.broadcast_to_ui(state_msg)
+
+    async def reset_room_state(self, new_room_id: Optional[str]) -> None:
+        """Chuyển sang phòng mới hoặc rời phòng (reset CRDT engine và kết nối Relay)."""
+        self.room_id = new_room_id
+        self.relay_connected = False
+        self.is_offline_mode = False
+        self.last_relay_seq = 0
+        self.pending_outgoing.clear()
+        self.packet_logs.clear()
+        self.engine = CRDTEngine(site_id=self.site_id)
+        if self.relay_ws is not None and not self.relay_ws.closed:
+            await self.relay_ws.close()
+        self.relay_ws = None
 
     async def _send_op_to_relay(self, op: Dict[str, Any]) -> None:
         """Gửi một gói tin CRDT lên Relay (có áp dụng độ trễ giả lập nếu được cấu hình)."""
@@ -111,17 +130,20 @@ class ClientNode:
         """Vòng lặp duy trì kết nối WebSocket tới Dumb Relay Server."""
         async with ClientSession() as session:
             while True:
-                if self.is_offline_mode:
+                if self.room_id is None or self.is_offline_mode:
                     self.relay_connected = False
-                    await asyncio.sleep(0.3)
+                    await asyncio.sleep(0.25)
                     continue
 
+                active_room = self.room_id
                 try:
-                    url = f"{self.relay_url}?client={self.site_id}"
+                    url = f"{self.relay_url}?client={self.site_id}&room={active_room}"
                     async with session.ws_connect(url) as ws:
+                        if self.room_id != active_room:
+                            continue
                         self.relay_ws = ws
                         self.relay_connected = True
-                        log = self._add_log("SYS", f"Đã kết nối tới Relay Server ({self.relay_url})", None)
+                        log = self._add_log("SYS", f"Đã kết nối Relay phòng [{active_room}]", None)
                         await self.send_full_state_to_ui()
 
                         # Xin đồng bộ các gói tin đã lỡ từ last_relay_seq
@@ -131,7 +153,7 @@ class ClientNode:
                         })
 
                         async for msg in ws:
-                            if self.is_offline_mode:
+                            if self.is_offline_mode or self.room_id != active_room:
                                 break
 
                             if msg.type == WSMsgType.TEXT:
@@ -262,6 +284,47 @@ class ClientNode:
                             "delay_ms": self.network_delay_ms,
                             "log": log,
                         })
+
+                    elif msg_type == "create_room":
+                        custom_name = str(data.get("site_id", "")).strip()
+                        if custom_name:
+                            self.site_id = custom_name
+                        try:
+                            async with ClientSession() as http_sess:
+                                async with http_sess.post(f"{self.relay_http_base}/api/rooms") as resp:
+                                    res_data = await resp.json()
+                                    new_code = res_data["room_id"]
+                            await self.reset_room_state(new_code)
+                            await self.send_full_state_to_ui()
+                        except Exception as exc:
+                            await ws.send_json({"type": "room_error", "message": f"Không thể kết nối Relay Server: {exc}"})
+
+                    elif msg_type == "join_room":
+                        custom_name = str(data.get("site_id", "")).strip()
+                        if custom_name:
+                            self.site_id = custom_name
+                        code = str(data.get("room_id", "")).strip().lower()
+                        if not code:
+                            await ws.send_json({"type": "room_error", "message": "Vui lòng nhập mã phòng!"})
+                            continue
+                        try:
+                            async with ClientSession() as http_sess:
+                                async with http_sess.get(f"{self.relay_http_base}/api/rooms/{code}") as resp:
+                                    if resp.status == 404:
+                                        await ws.send_json({"type": "room_error", "message": f"Không tìm thấy phòng '{code}'. Hãy kiểm tra lại mã phòng!"})
+                                        continue
+                                    res_data = await resp.json()
+                                    if not res_data.get("exists"):
+                                        await ws.send_json({"type": "room_error", "message": f"Không tìm thấy phòng '{code}'."})
+                                        continue
+                            await self.reset_room_state(code)
+                            await self.send_full_state_to_ui()
+                        except Exception as exc:
+                            await ws.send_json({"type": "room_error", "message": f"Không thể kết nối Relay Server: {exc}"})
+
+                    elif msg_type == "leave_room":
+                        await self.reset_room_state(None)
+                        await self.send_full_state_to_ui()
 
         finally:
             self.ui_clients.discard(ws)

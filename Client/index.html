@@ -1,22 +1,43 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Collaborative CRDT Editor (Demo MVP)</title>
+  <title>Collaborative CRDT Editor</title>
   <style>
     :root {
       --bg: #0f172a;
       --panel: #1e293b;
       --panel-alt: #162032;
+      --editor-bg: #0b1120;
       --border: #334155;
       --text: #e2e8f0;
+      --text-strong: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
       --green: #22c55e;
       --red: #ef4444;
       --amber: #f59e0b;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
       --mono: "Consolas", "Fira Code", "Courier New", monospace;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-alt: #f8fafc;
+      --editor-bg: #ffffff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #d97706;
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -28,9 +49,169 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: background 0.2s ease, color 0.2s ease;
     }
 
-    /* Top Header */
+    button, select, input {
+      font-family: inherit;
+    }
+
+    /* ================= LOBBY (GOOGLE MEET STYLE) ================= */
+    #lobbyView {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+      overflow-y: auto;
+    }
+    .lobby-top-right {
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lobby-card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+    }
+    .lobby-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .lobby-card h1 {
+      font-size: 24px;
+      color: var(--text-strong);
+      margin-bottom: 8px;
+    }
+    .lobby-subtitle {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+    .field-group {
+      margin-bottom: 18px;
+    }
+    .field-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .text-input {
+      width: 100%;
+      background: var(--panel-alt);
+      color: var(--text-strong);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 13px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+    .lobby-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 8px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:active { transform: scale(0.99); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .join-row {
+      display: flex;
+      gap: 10px;
+    }
+    .join-row .text-input {
+      flex: 1;
+      font-family: var(--mono);
+      letter-spacing: 0.5px;
+    }
+    .btn-secondary {
+      background: var(--panel-alt);
+      color: var(--text-strong);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+    .lobby-error {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: var(--red);
+      font-size: 13px;
+      display: none;
+    }
+
+    /* ================= WORKSPACE ================= */
+    #workspaceView {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
     header {
       background: var(--panel);
       border-bottom: 1px solid var(--border);
@@ -40,21 +221,50 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      z-index: 20;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
     .site-badge {
-      background: rgba(56, 189, 248, 0.15);
+      background: var(--accent-soft);
       border: 1px solid var(--accent);
       color: var(--accent);
       font-weight: 700;
-      padding: 4px 12px;
+      padding: 4px 11px;
       border-radius: 6px;
-      font-size: 14px;
+      font-size: 13.5px;
     }
+    .room-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+    }
+    .room-code {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--text-strong);
+      letter-spacing: 0.4px;
+    }
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+
     .status-pill {
       display: inline-flex;
       align-items: center;
@@ -73,8 +283,17 @@
       align-items: center;
       gap: 10px;
     }
-    label { font-size: 12.5px; color: var(--muted); }
-    select, button {
+    .lab-only {
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    body.lab-mode .lab-only {
+      display: flex;
+    }
+
+    label.inline-label { font-size: 12.5px; color: var(--muted); }
+    select, .ctrl-btn {
       background: var(--panel-alt);
       color: var(--text);
       border: 1px solid var(--border);
@@ -83,77 +302,214 @@
       font-size: 12.5px;
       cursor: pointer;
     }
-    button:hover { border-color: var(--accent); }
-    button.btn-danger { border-color: rgba(239,68,68,0.6); color: #fca5a5; }
-    button.btn-success { border-color: rgba(34,197,94,0.6); color: #86efac; background: rgba(34,197,94,0.12); }
+    select:hover, .ctrl-btn:hover { border-color: var(--accent); }
+    .ctrl-btn.btn-danger { border-color: rgba(239,68,68,0.6); color: var(--red); }
+    .ctrl-btn.btn-success { border-color: rgba(34,197,94,0.6); color: var(--green); background: rgba(34,197,94,0.12); }
 
-    /* Main 2-column Grid */
+    /* Gear Settings Menu */
+    .settings-wrap {
+      position: relative;
+    }
+    .gear-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.2s ease;
+    }
+    .gear-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .gear-btn svg { width: 18px; height: 18px; }
+
+    .settings-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 260px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 50;
+    }
+    .settings-menu.open { display: flex; }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 13.5px;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+    }
+    .menu-item:hover { background: var(--panel-alt); }
+    .menu-item-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .menu-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 2px;
+    }
+    .menu-item.danger { color: var(--red); font-weight: 600; }
+    .menu-item.danger:hover { background: rgba(239, 68, 68, 0.12); }
+
+    /* Toggle Switch inside Menu */
+    .switch {
+      width: 36px;
+      height: 20px;
+      background: var(--border);
+      border-radius: 999px;
+      position: relative;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.2s ease;
+    }
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(16px); }
+
+    /* Main Grid: Normal = 1fr (Editor only), Lab Mode = 1.25fr 1fr */
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.25fr 1fr;
+      grid-template-columns: 1fr;
       overflow: hidden;
+      position: relative;
+    }
+    body.lab-mode main {
+      grid-template-columns: 1.25fr 1fr;
     }
 
     .editor-pane {
       display: flex;
       flex-direction: column;
-      border-right: 1px solid var(--border);
       padding: 14px 18px;
       gap: 10px;
       overflow: hidden;
     }
+    body.lab-mode .editor-pane {
+      border-right: 1px solid var(--border);
+    }
+
     .section-note {
-      background: rgba(56, 189, 248, 0.08);
+      display: none;
+      background: var(--accent-soft);
       border-left: 3px solid var(--accent);
       padding: 8px 12px;
       font-size: 12px;
-      color: #cbd5e1;
+      color: var(--text);
       border-radius: 0 6px 6px 0;
       line-height: 1.45;
     }
+    body.lab-mode .section-note {
+      display: block;
+    }
+
     .editor-wrapper {
       flex: 1;
       display: flex;
       flex-direction: column;
-      background: #0b1120;
+      background: var(--editor-bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       overflow: hidden;
     }
     .editor-bar {
       background: var(--panel-alt);
       border-bottom: 1px solid var(--border);
-      padding: 6px 12px;
+      padding: 7px 14px;
       display: flex;
       justify-content: space-between;
-      font-size: 11.5px;
+      font-size: 12px;
       color: var(--muted);
     }
     textarea#editor {
       flex: 1;
       width: 100%;
       background: transparent;
-      color: #f8fafc;
+      color: var(--text-strong);
       border: none;
       outline: none;
       resize: none;
-      padding: 14px;
+      padding: 16px;
       font-family: var(--mono);
-      font-size: 14px;
-      line-height: 1.6;
+      font-size: 14.5px;
+      line-height: 1.65;
       tab-size: 4;
     }
 
-    /* Right Inspector Pane */
-    .inspector-pane {
+    /* Right Edge Lab Mode Quick Toggle */
+    .lab-edge-btn {
+      position: fixed;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--panel);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      border-right: none;
+      border-radius: 10px 0 0 10px;
+      padding: 12px 7px;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      z-index: 30;
       display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .lab-edge-btn:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    body.lab-mode .lab-edge-btn {
+      display: none;
+    }
+
+    /* Right Inspector Pane (Lab Mode) */
+    .inspector-pane {
+      display: none;
       flex-direction: column;
       background: var(--panel-alt);
       overflow: hidden;
     }
+    body.lab-mode .inspector-pane {
+      display: flex;
+    }
     .tabs {
       display: flex;
+      align-items: center;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
     }
@@ -164,14 +520,27 @@
       border-bottom: 2px solid transparent;
       padding: 10px;
       font-weight: 600;
+      font-size: 12.5px;
       color: var(--muted);
       background: transparent;
+      cursor: pointer;
     }
     .tab-btn.active {
       color: var(--accent);
       border-bottom-color: var(--accent);
-      background: rgba(56, 189, 248, 0.06);
+      background: var(--accent-soft);
     }
+    .close-lab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 12px;
+      font-size: 14px;
+      cursor: pointer;
+      border-left: 1px solid var(--border);
+    }
+    .close-lab-btn:hover { color: var(--red); }
+
     .tab-content {
       flex: 1;
       overflow-y: auto;
@@ -218,7 +587,7 @@
     .tag-dead { color: var(--red); font-weight: 600; }
 
     .log-item {
-      background: #0b1120;
+      background: var(--editor-bg);
       border: 1px solid var(--border);
       border-radius: 6px;
       padding: 8px 10px;
@@ -237,84 +606,185 @@
     .log-json {
       font-family: var(--mono);
       font-size: 11px;
-      color: #94a3b8;
+      color: var(--muted);
       white-space: pre-wrap;
       word-break: break-all;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <div class="site-badge" id="siteBadge">Client: ...</div>
-      <div class="status-pill offline" id="statusPill">
-        <span class="dot"></span>
-        <span id="statusText">Đang kết nối...</span>
-      </div>
-      <span id="pendingBadge" style="font-size:12px; color:#f59e0b; display:none;"></span>
+
+  <!-- ================= LOBBY (CHỌN / TẠO PHÒNG KIỂU GOOGLE MEET) ================= -->
+  <section id="lobbyView">
+    <div class="lobby-top-right">
+      <button id="lobbyThemeBtn" class="ctrl-btn" title="Đổi giao diện Sáng / Tối">🌙 Tối</button>
     </div>
 
-    <div class="controls">
-      <label for="delaySelect">Giả lập Lag mạng:</label>
-      <select id="delaySelect">
-        <option value="0">0 ms (Tức thì)</option>
-        <option value="500">500 ms (0.5s)</option>
-        <option value="2000">2000 ms (2s - Test gõ đụng độ)</option>
-      </select>
-      <button id="toggleOfflineBtn" class="btn-danger">Ngắt mạng (Offline)</button>
+    <div class="lobby-card">
+      <div class="lobby-badge">⚡ Sequence CRDT (LSEQ)</div>
+      <h1>Phòng Soạn Thảo Cộng Tác</h1>
+      <p class="lobby-subtitle">
+        Tạo phòng mới để nhận mã phòng chia sẻ cho thành viên khác, hoặc nhập mã phòng có sẵn để cùng soạn thảo thời gian thực.
+      </p>
+
+      <div class="field-group">
+        <label for="displayNameInput">Tên hiển thị của bạn (Site ID)</label>
+        <input id="displayNameInput" class="text-input" type="text" placeholder="Ví dụ: Alice" />
+      </div>
+
+      <div class="lobby-actions">
+        <button id="createRoomBtn" class="btn-primary">
+          <span>＋</span> Tạo phòng mới
+        </button>
+
+        <div class="divider">hoặc tham gia bằng mã</div>
+
+        <div class="join-row">
+          <input id="roomCodeInput" class="text-input" type="text" placeholder="Nhập mã phòng (vd: abc-defg-hij)" />
+          <button id="joinRoomBtn" class="btn-secondary">Tham gia</button>
+        </div>
+      </div>
+
+      <div id="lobbyError" class="lobby-error"></div>
     </div>
-  </header>
+  </section>
 
-  <main>
-    <!-- TẦNG GIAO DIỆN (UI) -->
-    <section class="editor-pane">
-      <div class="section-note">
-        <b>Demo MVP (Tầng Frontend):</b> Hiện đang dùng <code>&lt;textarea&gt;</code> tối giản + bộ tính Diff ký tự để bắt sự kiện gõ/xóa/paste gửi xuống lõi <code>crdt_core.py</code>. Thành viên làm UI sau này có thể thay khung này bằng <b>CodeMirror</b> hoặc <b>Monaco Editor</b> mà giữ nguyên cấu trúc gói tin.
-      </div>
-      <div class="editor-wrapper">
-        <div class="editor-bar">
-          <span>shared_code.py — Collaborative Buffer</span>
-          <span id="cursorInfo">Độ dài: 0 ký tự | Con trỏ: 0</span>
+  <!-- ================= WORKSPACE (MÀN HÌNH CODE + PHÒNG THÍ NGHIỆM) ================= -->
+  <section id="workspaceView">
+    <header>
+      <div class="brand">
+        <div class="site-badge" id="siteBadge">Client: ...</div>
+        <div class="room-pill" title="Mã phòng hiện tại">
+          <span>Phòng:</span>
+          <span class="room-code" id="roomCodeText">---</span>
+          <button class="copy-btn" id="copyRoomBtn">Sao chép</button>
         </div>
-        <textarea id="editor" spellcheck="false" placeholder="Hãy gõ hoặc dán mã nguồn vào đây để thử đồng bộ với các tab/máy khác..."></textarea>
-      </div>
-    </section>
-
-    <!-- INSPECTOR: XEM BÊN TRONG CRDT VÀ GÓI TIN -->
-    <section class="inspector-pane">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="atomsTab">Bộ nhớ CRDT (Atoms & Tombstones)</button>
-        <button class="tab-btn" data-tab="logsTab">Luồng gói tin JSON (API Contract)</button>
-      </div>
-
-      <div id="atomsTab" class="tab-content active">
-        <div class="stats-bar">
-          <div class="stat-chip">Sống (Alive): <b id="aliveCount" style="color:var(--green)">0</b></div>
-          <div class="stat-chip">Bia mộ (Tombstone): <b id="deadCount" style="color:var(--red)">0</b></div>
+        <div class="status-pill offline" id="statusPill">
+          <span class="dot"></span>
+          <span id="statusText">Đang kết nối...</span>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>PosID (LSEQ)</th>
-              <th>Site</th>
-              <th>Clock</th>
-              <th>Ký tự</th>
-              <th>Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody id="atomsBody"></tbody>
-        </table>
+        <span id="pendingBadge" style="font-size:12px; color:var(--amber); display:none;"></span>
       </div>
 
-      <div id="logsTab" class="tab-content">
-        <div id="logsContainer"></div>
+      <div class="controls">
+        <!-- Chỉ hiện khi bật Chế độ Phòng thí nghiệm -->
+        <div class="lab-only">
+          <label class="inline-label" for="delaySelect">Lag mạng:</label>
+          <select id="delaySelect">
+            <option value="0">0 ms (Tức thì)</option>
+            <option value="500">500 ms (0.5s)</option>
+            <option value="2000">2000 ms (2s - Đụng độ)</option>
+          </select>
+          <button id="toggleOfflineBtn" class="ctrl-btn btn-danger">Ngắt mạng (Offline)</button>
+        </div>
+
+        <!-- Nút Bánh răng ở góc web -->
+        <div class="settings-wrap">
+          <button id="settingsBtn" class="gear-btn" title="Cài đặt" aria-label="Cài đặt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <div id="settingsMenu" class="settings-menu">
+            <button id="menuThemeBtn" class="menu-item">
+              <span class="menu-item-left">
+                <span id="menuThemeIcon">☀️</span>
+                <span id="menuThemeLabel">Chế độ Sáng / Tối</span>
+              </span>
+              <span id="themeSwitch" class="switch"></span>
+            </button>
+
+            <button id="menuLabBtn" class="menu-item">
+              <span class="menu-item-left">
+                <span>🧪</span>
+                <span>Chế độ Phòng thí nghiệm</span>
+              </span>
+              <span id="labSwitch" class="switch"></span>
+            </button>
+
+            <div class="menu-divider"></div>
+
+            <button id="menuLeaveBtn" class="menu-item danger">
+              <span class="menu-item-left">
+                <span>🚪</span>
+                <span>Rời phòng</span>
+              </span>
+            </button>
+          </div>
+        </div>
       </div>
-    </section>
-  </main>
+    </header>
+
+    <main>
+      <!-- TẦNG GIAO DIỆN CODE (BÌNH THƯỜNG CHỈ HIỆN KHUNG NÀY) -->
+      <section class="editor-pane">
+        <div class="section-note">
+          <b>Chế độ Phòng thí nghiệm:</b> Quan sát trực tiếp bộ nhớ CRDT (LSEQ PosID, Tombstone), luồng gói tin JSON và giả lập Lag / Ngắt mạng cục bộ.
+        </div>
+        <div class="editor-wrapper">
+          <div class="editor-bar">
+            <span>shared_code.py — Collaborative Buffer</span>
+            <span id="cursorInfo">Độ dài: 0 ký tự | Con trỏ: 0</span>
+          </div>
+          <textarea id="editor" spellcheck="false" placeholder="Hãy gõ hoặc dán mã nguồn vào đây để đồng bộ với các thành viên trong phòng..."></textarea>
+        </div>
+      </section>
+
+      <!-- BẢNG PHÒNG THÍ NGHIỆM BÊN PHẢI (ẨN MẶC ĐỊNH) -->
+      <section class="inspector-pane">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="atomsTab">Bộ nhớ CRDT (Atoms & Tombstones)</button>
+          <button class="tab-btn" data-tab="logsTab">Luồng gói tin JSON (API Contract)</button>
+          <button class="close-lab-btn" id="closeLabBtn" title="Đóng Phòng thí nghiệm">✕</button>
+        </div>
+
+        <div id="atomsTab" class="tab-content active">
+          <div class="stats-bar">
+            <div class="stat-chip">Sống (Alive): <b id="aliveCount" style="color:var(--green)">0</b></div>
+            <div class="stat-chip">Bia mộ (Tombstone): <b id="deadCount" style="color:var(--red)">0</b></div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>PosID (LSEQ)</th>
+                <th>Site</th>
+                <th>Clock</th>
+                <th>Ký tự</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="atomsBody"></tbody>
+          </table>
+        </div>
+
+        <div id="logsTab" class="tab-content">
+          <div id="logsContainer"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Nút mở nhanh Phòng thí nghiệm ở rìa phải màn hình -->
+    <button id="labEdgeBtn" class="lab-edge-btn" title="Mở chế độ Phòng thí nghiệm">
+      🧪 Phòng thí nghiệm
+    </button>
+  </section>
 
   <script>
+    const lobbyView = document.getElementById("lobbyView");
+    const workspaceView = document.getElementById("workspaceView");
+    const displayNameInput = document.getElementById("displayNameInput");
+    const roomCodeInput = document.getElementById("roomCodeInput");
+    const createRoomBtn = document.getElementById("createRoomBtn");
+    const joinRoomBtn = document.getElementById("joinRoomBtn");
+    const lobbyError = document.getElementById("lobbyError");
+    const lobbyThemeBtn = document.getElementById("lobbyThemeBtn");
+
     const editor = document.getElementById("editor");
     const siteBadge = document.getElementById("siteBadge");
+    const roomCodeText = document.getElementById("roomCodeText");
+    const copyRoomBtn = document.getElementById("copyRoomBtn");
     const statusPill = document.getElementById("statusPill");
     const statusText = document.getElementById("statusText");
     const pendingBadge = document.getElementById("pendingBadge");
@@ -326,9 +796,67 @@
     const deadCount = document.getElementById("deadCount");
     const logsContainer = document.getElementById("logsContainer");
 
+    const settingsBtn = document.getElementById("settingsBtn");
+    const settingsMenu = document.getElementById("settingsMenu");
+    const menuThemeBtn = document.getElementById("menuThemeBtn");
+    const menuThemeIcon = document.getElementById("menuThemeIcon");
+    const themeSwitch = document.getElementById("themeSwitch");
+    const menuLabBtn = document.getElementById("menuLabBtn");
+    const labSwitch = document.getElementById("labSwitch");
+    const menuLeaveBtn = document.getElementById("menuLeaveBtn");
+    const labEdgeBtn = document.getElementById("labEdgeBtn");
+    const closeLabBtn = document.getElementById("closeLabBtn");
+
     let lastKnownText = "";
     let isOfflineMode = false;
     let isApplyingRemote = false;
+    let currentRoomId = null;
+
+    // ================= THEME & LAB MODE =================
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("crdt_theme", theme);
+      const isLight = theme === "light";
+      themeSwitch.classList.toggle("on", isLight);
+      menuThemeIcon.textContent = isLight ? "☀️" : "🌙";
+      lobbyThemeBtn.textContent = isLight ? "☀️ Sáng" : "🌙 Tối";
+    }
+
+    function applyLabMode(enabled) {
+      document.body.classList.toggle("lab-mode", enabled);
+      localStorage.setItem("crdt_lab_mode", enabled ? "1" : "0");
+      labSwitch.classList.toggle("on", enabled);
+    }
+
+    applyTheme(localStorage.getItem("crdt_theme") || "dark");
+    applyLabMode(localStorage.getItem("crdt_lab_mode") === "1");
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme");
+      applyTheme(current === "light" ? "dark" : "light");
+    }
+
+    lobbyThemeBtn.addEventListener("click", toggleTheme);
+    menuThemeBtn.addEventListener("click", toggleTheme);
+
+    function toggleLabMode() {
+      applyLabMode(!document.body.classList.contains("lab-mode"));
+    }
+
+    menuLabBtn.addEventListener("click", toggleLabMode);
+    labEdgeBtn.addEventListener("click", () => applyLabMode(true));
+    closeLabBtn.addEventListener("click", () => applyLabMode(false));
+
+    // Gear Dropdown
+    settingsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      settingsMenu.classList.toggle("open");
+    });
+    document.addEventListener("click", (e) => {
+      if (!settingsMenu.contains(e.target) && e.target !== settingsBtn) {
+        settingsMenu.classList.remove("open");
+      }
+    });
 
     // Chuyển tab bên Inspector
     document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -340,8 +868,44 @@
       });
     });
 
-    // Tính toán chính xác phần thay đổi (prefix/suffix diff) giữa chuỗi cũ và mới
-    // Hỗ trợ tốt cả gõ phím đơn, Backspace, Delete, Paste và bộ gõ tiếng Việt!
+    // ================= ROOM UI HELPERS =================
+    function showLobby(siteId) {
+      currentRoomId = null;
+      lobbyView.style.display = "flex";
+      workspaceView.style.display = "none";
+      settingsMenu.classList.remove("open");
+      if (siteId && !displayNameInput.value) {
+        displayNameInput.value = siteId;
+      }
+      document.title = "CRDT Editor - Chọn phòng";
+    }
+
+    function showWorkspace(siteId, roomId) {
+      currentRoomId = roomId;
+      lobbyError.style.display = "none";
+      lobbyView.style.display = "none";
+      workspaceView.style.display = "flex";
+      roomCodeText.textContent = roomId;
+      document.title = `CRDT [${roomId}] - ${siteId}`;
+    }
+
+    function showLobbyError(msg) {
+      lobbyError.textContent = msg;
+      lobbyError.style.display = "block";
+    }
+
+    copyRoomBtn.addEventListener("click", async () => {
+      if (!currentRoomId) return;
+      try {
+        await navigator.clipboard.writeText(currentRoomId);
+        copyRoomBtn.textContent = "Đã chép!";
+        setTimeout(() => { copyRoomBtn.textContent = "Sao chép"; }, 1500);
+      } catch {
+        copyRoomBtn.textContent = currentRoomId;
+      }
+    });
+
+    // ================= DIFF & CRDT RENDER =================
     function computeDiff(oldStr, newStr) {
       let start = 0;
       const minLen = Math.min(oldStr.length, newStr.length);
@@ -410,10 +974,10 @@
         isOfflineMode = offlineMode;
         if (isOfflineMode) {
           toggleOfflineBtn.textContent = "Kết nối lại & Đồng bộ (Reconnect)";
-          toggleOfflineBtn.className = "btn-success";
+          toggleOfflineBtn.className = "ctrl-btn btn-success";
         } else {
           toggleOfflineBtn.textContent = "Ngắt mạng (Offline)";
-          toggleOfflineBtn.className = "btn-danger";
+          toggleOfflineBtn.className = "ctrl-btn btn-danger";
         }
       }
       if (online !== undefined) {
@@ -438,7 +1002,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    // Kết nối WebSocket cục bộ tới tiến trình client_node.py
+    // ================= WEBSOCKET CLIENT NODE =================
     const wsProto = location.protocol === "https:" ? "wss:" : "ws:";
     const uiWs = new WebSocket(`${wsProto}//${location.host}/ui_ws`);
 
@@ -446,8 +1010,12 @@
       const msg = JSON.parse(event.data);
 
       if (msg.type === "full_state") {
-        document.title = `CRDT Demo - ${msg.site_id}`;
         siteBadge.textContent = `Client: ${msg.site_id}`;
+        if (!msg.room_id) {
+          showLobby(msg.site_id);
+          return;
+        }
+        showWorkspace(msg.site_id, msg.room_id);
         delaySelect.value = String(msg.delay_ms || 0);
         updateConnectionUI(msg.online, msg.is_offline_mode, msg.pending_count);
 
@@ -461,12 +1029,13 @@
         logsContainer.innerHTML = "";
         (msg.logs || []).forEach(appendLog);
       }
+      else if (msg.type === "room_error") {
+        showLobbyError(msg.message || "Không thể vào phòng.");
+      }
       else if (msg.type === "local_ack") {
-        // Đồng bộ lại text chuẩn xác từ lõi nếu có sai khác nhỏ
         renderAtoms(msg.atoms);
       }
       else if (msg.type === "remote_applied") {
-        // Giữ nguyên vị trí con trỏ thông minh khi người khác chèn/xóa phía trước
         const selStart = editor.selectionStart;
         const selEnd = editor.selectionEnd;
         let newStart = selStart;
@@ -507,6 +1076,40 @@
       }
     };
 
+    // ================= ROOM ACTIONS =================
+    createRoomBtn.addEventListener("click", () => {
+      lobbyError.style.display = "none";
+      uiWs.send(JSON.stringify({
+        type: "create_room",
+        site_id: displayNameInput.value.trim()
+      }));
+    });
+
+    function submitJoinRoom() {
+      lobbyError.style.display = "none";
+      const code = roomCodeInput.value.trim();
+      if (!code) {
+        showLobbyError("Vui lòng nhập mã phòng!");
+        return;
+      }
+      uiWs.send(JSON.stringify({
+        type: "join_room",
+        room_id: code,
+        site_id: displayNameInput.value.trim()
+      }));
+    }
+
+    joinRoomBtn.addEventListener("click", submitJoinRoom);
+    roomCodeInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitJoinRoom();
+    });
+
+    menuLeaveBtn.addEventListener("click", () => {
+      settingsMenu.classList.remove("open");
+      uiWs.send(JSON.stringify({ type: "leave_room" }));
+    });
+
+    // ================= EDITOR & LAB ACTIONS =================
     editor.addEventListener("input", () => {
       if (isApplyingRemote) return;
       const currentText = editor.value;
@@ -524,7 +1127,6 @@
       }
     });
 
-    // Hỗ trợ bấm phím Tab để thụt lề code
     editor.addEventListener("keydown", (e) => {
       if (e.key === "Tab") {
         e.preventDefault();
