@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Differential Synchronization Editor</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162032;
+      --editor-bg: #0b1120;
+      --border: #334155;
+      --text: #e2e8f0;
+      --text-strong: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --mono: "Consolas", "Fira Code", "Courier New", monospace;
+    }
+
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-alt: #f8fafc;
+      --editor-bg: #ffffff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --green: #16a34a;
+      --red: #dc2626;
+      --amber: #d97706;
+      --shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    button, select, input {
+      font-family: inherit;
+    }
+
+    /* ================= LOBBY (GOOGLE MEET STYLE) ================= */
+    #lobbyView {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+      overflow-y: auto;
+    }
+    .lobby-top-right {
+      position: absolute;
+      top: 18px;
+      right: 22px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lobby-card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+    }
+    .lobby-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .lobby-card h1 {
+      font-size: 24px;
+      color: var(--text-strong);
+      margin-bottom: 8px;
+    }
+    .lobby-subtitle {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+    .field-group {
+      margin-bottom: 18px;
+    }
+    .field-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .text-input {
+      width: 100%;
+      background: var(--panel-alt);
+      color: var(--text-strong);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 13px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+    .lobby-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-top: 8px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-primary:active { transform: scale(0.99); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .join-row {
+      display: flex;
+      gap: 10px;
+    }
+    .join-row .text-input {
+      flex: 1;
+      font-family: var(--mono);
+      letter-spacing: 0.5px;
+    }
+    .btn-secondary {
+      background: var(--panel-alt);
+      color: var(--text-strong);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .lobby-actions button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .connection-help {
+      margin-top: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .connection-help a { color: var(--accent); }
+
+    .lobby-error {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: var(--red);
+      font-size: 13px;
+      display: none;
+    }
+
+    /* ================= WORKSPACE ================= */
+    #workspaceView {
+      flex: 1;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .site-badge {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 13.5px;
+    }
+    .room-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+    }
+    .room-code {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--text-strong);
+      letter-spacing: 0.4px;
+    }
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .status-pill.online { background: rgba(34, 197, 94, 0.15); color: var(--green); border: 1px solid rgba(34,197,94,0.4); }
+    .status-pill.offline { background: rgba(239, 68, 68, 0.15); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lab-only {
+      display: none;
+      align-items: center;
+      gap: 8px;
+    }
+    body.lab-mode .lab-only {
+      display: flex;
+    }
+
+    label.inline-label { font-size: 12.5px; color: var(--muted); }
+    select, .ctrl-btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    select:hover, .ctrl-btn:hover { border-color: var(--accent); }
+    .ctrl-btn.btn-danger { border-color: rgba(239,68,68,0.6); color: var(--red); }
+    .ctrl-btn.btn-success { border-color: rgba(34,197,94,0.6); color: var(--green); background: rgba(34,197,94,0.12); }
+
+    /* Gear Settings Menu */
+    .settings-wrap {
+      position: relative;
+    }
+    .gear-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.2s ease;
+    }
+    .gear-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .gear-btn svg { width: 18px; height: 18px; }
+
+    .settings-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 260px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 50;
+    }
+    .settings-menu.open { display: flex; }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      font-size: 13.5px;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+    }
+    .menu-item:hover { background: var(--panel-alt); }
+    .menu-item-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .menu-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 2px;
+    }
+    .menu-item.danger { color: var(--red); font-weight: 600; }
+    .menu-item.danger:hover { background: rgba(239, 68, 68, 0.12); }
+
+    /* Toggle Switch inside Menu */
+    .switch {
+      width: 36px;
+      height: 20px;
+      background: var(--border);
+      border-radius: 999px;
+      position: relative;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: transform 0.2s ease;
+    }
+    .switch.on { background: var(--accent); }
+    .switch.on::after { transform: translateX(16px); }
+
+    /* Main Grid: Normal = 1fr (Editor only), Lab Mode = 1.25fr 1fr */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr;
+      overflow: hidden;
+      position: relative;
+    }
+    body.lab-mode main {
+      grid-template-columns: 1.25fr 1fr;
+    }
+
+    .editor-pane {
+      display: flex;
+      flex-direction: column;
+      padding: 14px 18px;
+      gap: 10px;
+      overflow: hidden;
+    }
+    body.lab-mode .editor-pane {
+      border-right: 1px solid var(--border);
+    }
+
+    .section-note {
+      display: none;
+      background: var(--accent-soft);
+      border-left: 3px solid var(--accent);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--text);
+      border-radius: 0 6px 6px 0;
+      line-height: 1.45;
+    }
+    body.lab-mode .section-note {
+      display: block;
+    }
+
+    .editor-wrapper {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--editor-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .editor-bar {
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 14px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    textarea#editor {
+      flex: 1;
+      width: 100%;
+      background: transparent;
+      color: var(--text-strong);
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 14.5px;
+      line-height: 1.65;
+      tab-size: 4;
+    }
+
+    /* Right Edge Lab Mode Quick Toggle */
+    .lab-edge-btn {
+      position: fixed;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      background: var(--panel);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      border-right: none;
+      border-radius: 10px 0 0 10px;
+      padding: 12px 7px;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .lab-edge-btn:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    body.lab-mode .lab-edge-btn {
+      display: none;
+    }
+
+    /* Right Inspector Pane (Lab Mode) */
+    .inspector-pane {
+      display: none;
+      flex-direction: column;
+      background: var(--panel-alt);
+      overflow: hidden;
+    }
+    body.lab-mode .inspector-pane {
+      display: flex;
+    }
+    .tabs {
+      display: flex;
+      align-items: center;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+      padding: 10px;
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .close-lab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 12px;
+      font-size: 14px;
+      cursor: pointer;
+      border-left: 1px solid var(--border);
+    }
+    .close-lab-btn:hover { color: var(--red); }
+
+    .tab-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: none;
+    }
+    .tab-content.active { display: block; }
+
+    .stats-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .stat-chip {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-family: "Segoe UI", sans-serif;
+      font-size: 11px;
+      text-transform: uppercase;
+      position: sticky;
+      top: 0;
+      background: var(--panel-alt);
+    }
+    tr.tombstone { opacity: 0.5; text-decoration: line-through; color: var(--red); }
+    .tag-alive { color: var(--green); font-weight: 600; }
+    .tag-dead { color: var(--red); font-weight: 600; }
+
+    .log-item {
+      background: var(--editor-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .log-head {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .dir-OUT { color: var(--accent); }
+    .dir-IN { color: var(--green); }
+    .dir-SYS { color: var(--amber); }
+    .log-json {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .shadow-text {
+      margin: 0;
+      padding: 12px;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body onload="if (typeof brython === 'function') brython()">
+
+  <!-- ================= LOBBY (CHỌN / TẠO PHÒNG KIỂU GOOGLE MEET) ================= -->
+  <section id="lobbyView">
+    <div class="lobby-top-right">
+      <button id="lobbyThemeBtn" class="ctrl-btn" title="Đổi giao diện Sáng / Tối">🌙 Tối</button>
+    </div>
+
+    <div class="lobby-card">
+      <div class="lobby-badge">Differential Synchronization</div>
+      <h1>Phòng Soạn Thảo Cộng Tác</h1>
+      <p class="lobby-subtitle">
+        Tạo phòng mới để nhận mã phòng chia sẻ cho thành viên khác, hoặc nhập mã phòng có sẵn để cùng soạn thảo thời gian thực.
+      </p>
+
+      <div class="field-group">
+        <label for="displayNameInput">Tên hiển thị của bạn (Site ID)</label>
+        <input id="displayNameInput" class="text-input" type="text" placeholder="Ví dụ: Alice" />
+      </div>
+
+      <div class="lobby-actions">
+        <button id="createRoomBtn" class="btn-primary" disabled>
+          <span>＋</span> Tạo phòng mới
+        </button>
+
+        <div class="divider">hoặc tham gia bằng mã</div>
+
+        <div class="join-row">
+          <input id="roomCodeInput" class="text-input" type="text" placeholder="Nhập mã phòng (vd: abc-defg-hij)" />
+          <button id="joinRoomBtn" class="btn-secondary" disabled>Tham gia</button>
+        </div>
+      </div>
+
+      <p id="connectionState" class="connection-help" role="status">Mở giao diện từ địa chỉ do demo Python cung cấp.</p>
+      <p id="connectionHelp" class="connection-help">
+        Khởi động demo Python rồi mở địa chỉ Alice hoặc Bob in trong terminal.
+      </p>
+      <div id="lobbyError" class="lobby-error" role="alert"></div>
+    </div>
+  </section>
+
+  <!-- ================= WORKSPACE (MÀN HÌNH CODE + PHÒNG THÍ NGHIỆM) ================= -->
+  <section id="workspaceView">
+    <header>
+      <div class="brand">
+        <div class="site-badge" id="siteBadge">Client: ...</div>
+        <div class="room-pill" title="Mã phòng hiện tại">
+          <span>Phòng:</span>
+          <span class="room-code" id="roomCodeText">---</span>
+          <button class="copy-btn" id="copyRoomBtn">Sao chép</button>
+        </div>
+        <div class="status-pill offline" id="statusPill">
+          <span class="dot"></span>
+          <span id="statusText">Đang kết nối...</span>
+        </div>
+        <span id="pendingBadge" style="font-size:12px; color:var(--amber); display:none;"></span>
+      </div>
+
+      <div class="controls">
+        <!-- Chỉ hiện khi bật Chế độ Phòng thí nghiệm -->
+        <div class="lab-only">
+          <label class="inline-label" for="delaySelect">Lag mạng:</label>
+          <select id="delaySelect">
+            <option value="0">0 ms (Tức thì)</option>
+            <option value="500">500 ms (0.5s)</option>
+            <option value="2000">2000 ms (2s - Đụng độ)</option>
+          </select>
+          <button id="toggleOfflineBtn" class="ctrl-btn btn-danger">Ngắt mạng (Offline)</button>
+        </div>
+
+        <!-- Nút Bánh răng ở góc web -->
+        <div class="settings-wrap">
+          <button id="settingsBtn" class="gear-btn" title="Cài đặt" aria-label="Cài đặt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+
+          <div id="settingsMenu" class="settings-menu">
+            <button id="menuThemeBtn" class="menu-item">
+              <span class="menu-item-left">
+                <span id="menuThemeIcon">☀️</span>
+                <span id="menuThemeLabel">Chế độ Sáng / Tối</span>
+              </span>
+              <span id="themeSwitch" class="switch"></span>
+            </button>
+
+            <button id="menuLabBtn" class="menu-item">
+              <span class="menu-item-left">
+                <span>🧪</span>
+                <span>Chế độ Phòng thí nghiệm</span>
+              </span>
+              <span id="labSwitch" class="switch"></span>
+            </button>
+
+            <div class="menu-divider"></div>
+
+            <button id="menuLeaveBtn" class="menu-item danger">
+              <span class="menu-item-left">
+                <span>🚪</span>
+                <span>Rời phòng</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- TẦNG GIAO DIỆN CODE (BÌNH THƯỜNG CHỈ HIỆN KHUNG NÀY) -->
+      <section class="editor-pane">
+        <div class="section-note">
+          <b>Chế độ Phòng thí nghiệm:</b> Quan sát bản đối chiếu (shadow), các gói diff và đồng bộ khi có độ trễ hoặc ngắt mạng.
+        </div>
+        <div class="editor-wrapper">
+          <div class="editor-bar">
+            <span>shared_code.py · Differential Synchronization</span>
+            <span id="cursorInfo">Độ dài: 0 ký tự | Con trỏ: 0</span>
+          </div>
+          <textarea id="editor" spellcheck="false" placeholder="Hãy gõ hoặc dán mã nguồn vào đây để đồng bộ với các thành viên trong phòng..."></textarea>
+        </div>
+      </section>
+
+      <!-- BẢNG PHÒNG THÍ NGHIỆM BÊN PHẢI (ẨN MẶC ĐỊNH) -->
+      <section class="inspector-pane">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="shadowTab">Bản đối chiếu (Shadow)</button>
+          <button class="tab-btn" data-tab="logsTab">Luồng gói diff (JSON)</button>
+          <button class="close-lab-btn" id="closeLabBtn" title="Đóng Phòng thí nghiệm">✕</button>
+        </div>
+
+        <div id="shadowTab" class="tab-content active">
+          <div class="stats-bar">
+            <div class="stat-chip">Phiên bản đã xác nhận <b id="shadowVersion">0</b></div>
+            <div class="stat-chip">Độ dài shadow <b id="shadowLength">0</b></div>
+          </div>
+          <pre id="shadowText" class="shadow-text" aria-label="Nội dung shadow"></pre>
+        </div>
+
+        <div id="logsTab" class="tab-content">
+          <div id="logsContainer"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Nút mở nhanh Phòng thí nghiệm ở rìa phải màn hình -->
+    <button id="labEdgeBtn" class="lab-edge-btn" title="Mở chế độ Phòng thí nghiệm">
+      🧪 Phòng thí nghiệm
+    </button>
+  </section>
+
+  <script src="./brython.js"></script>
+  <script src="./brython_stdlib.js"></script>
+  <script type="text/python" src="./ui.py"></script>
+</body>
+</html>
